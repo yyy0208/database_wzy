@@ -49,6 +49,24 @@ class BPlusTreeLeafPage : public BPlusTreePage {
   auto GetNextPageId() const -> page_id_t;
   void SetNextPageId(page_id_t next_page_id);
   auto KeyAt(int index) const -> KeyType;
+  // ===== 新增：页面原语=====
+  void SetKeyAt(int index, const KeyType &key);
+  auto ValueAt(int index) const -> ValueType;
+  void SetValueAt(int index, const ValueType &value);
+  auto GetItem(int index) const -> const MappingType &;
+  void SetItem(int index, const MappingType &item);
+
+  /**
+   * 二分查找。返回"第一个 >= key 的位置"：
+   *  - key 存在时返回它自己的下标
+   *  - key 不存在时返回它应该插入的位置（取值 [0, size]）
+   */
+  auto Lookup(const KeyType &key, const KeyComparator &comparator) const -> int;
+
+  /** 在下标 index 处插入一条，index 及其后的元素整体右移一格 */
+  void InsertAt(int index, const MappingType &item);
+  /** 删掉下标 index 处的一条，其后的元素整体左移一格 */
+  void RemoveAt(int index);
 
  private:
   page_id_t next_page_id_;

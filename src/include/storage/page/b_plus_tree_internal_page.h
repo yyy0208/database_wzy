@@ -41,6 +41,21 @@ class BPlusTreeInternalPage : public BPlusTreePage {
   auto KeyAt(int index) const -> KeyType;
   void SetKeyAt(int index, const KeyType &key);
   auto ValueAt(int index) const -> ValueType;
+  // ===== 新增：页面原语=====
+  void SetValueAt(int index, const ValueType &value);
+  auto GetItem(int index) const -> const MappingType &;
+  void SetItem(int index, const MappingType &item);
+
+  /**
+   * 返回 key 应该走向哪个孩子（返回值范围 [0, size-1]）。
+   * 注意：array_[0] 的 key 永远无效，不参与比较。
+   */
+  auto Lookup(const KeyType &key, const KeyComparator &comparator) const -> int;
+
+  /** 在 index 处插入 (key, value)，index 及之后的右移 */
+  void InsertAt(int index, const KeyType &key, const ValueType &value);
+  /** 删掉 index 处的一对，之后的左移 */
+  void RemoveAt(int index);
 
  private:
   // Flexible array member for page data.
