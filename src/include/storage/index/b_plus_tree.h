@@ -10,6 +10,9 @@
 //===----------------------------------------------------------------------===//
 #pragma once
 
+#include <atomic>
+#include <deque>
+#include <mutex>  // NOLINT
 #include <queue>
 #include <string>
 #include <vector>
@@ -77,6 +80,20 @@ class BPlusTree {
  private:
   void UpdateRootPageId(int insert_record = 0);
 
+  // ===== P2 查询/插入所需辅助函数（sjw） =====
+  // 从根向下找到 key 所在的叶页面，返回已加读锁（RLatch）并 pin 住的页面；失败返回 nullptr
+  auto FindLeafPage(const KeyType &key) -> Page *;
+  // 分裂叶子页面：原页保留左半，返回新建右半页的 page_id，separator 为右半页首 key
+  auto SplitLeaf(LeafPage *leaf, KeyType *separator) -> page_id_t;
+  // 分裂内部页面：原页保留左半，返回新建右半页的 page_id，separator 为提升到父页的 key
+  auto SplitInternal(InternalPage *node, KeyType *separator) -> page_id_t;
+  // 创建新的根（原根分裂时使用），返回新根的 page_id
+  auto CreateNewRoot(Page *left_page, const KeyType &separator, page_id_t right_page_id) -> page_id_t;
+  // 释放单个页面上的写锁与 pin
+  void ReleasePage(Page *page, Transaction *transaction);
+  // 释放路径上所有页面的写锁与 pin
+  void ReleasePath(std::deque<Page *> *path, Transaction *transaction);
+
   /* Debug Routines for FREE!! */
   void ToGraph(BPlusTreePage *page, BufferPoolManager *bpm, std::ofstream &out) const;
 
@@ -84,11 +101,13 @@ class BPlusTree {
 
   // member variable
   std::string index_name_;
-  page_id_t root_page_id_;
+  std::atomic<page_id_t> root_page_id_;
   BufferPoolManager *buffer_pool_manager_;
   KeyComparator comparator_;
   int leaf_max_size_;
   int internal_max_size_;
+  // 保护“空树建根”与根 id 变更
+  std::mutex root_latch_;
 };
 
 }  // namespace bustub
