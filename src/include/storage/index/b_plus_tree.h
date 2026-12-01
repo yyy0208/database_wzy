@@ -94,6 +94,22 @@ class BPlusTree {
   // 释放路径上所有页面的写锁与 pin
   void ReleasePath(std::deque<Page *> *path, Transaction *transaction);
 
+  // ===== P2 删除/重平衡所需辅助函数（qhy） =====
+  // 递归处理 level 层节点的下溢：借位 / 合并 / 根收缩
+  void AdjustAfterDeletion(std::deque<Page *> *path, int level, Transaction *transaction);
+  // 兄弟间重新分配：node 是下溢节点，sibling 是兄弟；node_is_left 表示 node 在左
+  void Redistribute(BPlusTreePage *node, BPlusTreePage *sibling, InternalPage *parent, int slot, bool node_is_left,
+                    bool is_leaf);
+  // 合并节点：merge_sibling_into_node=true 表示把 sibling 合并进 node，否则把 node 合并进 sibling
+  void Coalesce(BPlusTreePage *node, BPlusTreePage *sibling, InternalPage *parent, int slot,
+                bool merge_sibling_into_node, bool is_leaf);
+  // 修改子页面的父指针（只改元数据，不需要子页面锁）
+  void UpdateChildParentId(page_id_t child_id, page_id_t parent_id);
+  // 彻底释放一个被合并掉/被淘汰的页面：解锁 + unpin + DeletePage + 事务账本
+  void DeleteVictimPage(Page *page, Transaction *transaction);
+  // 释放删除路径上剩余页面的写锁与 pin
+  void ReleaseDeletePath(std::deque<Page *> *path, Transaction *transaction);
+
   /* Debug Routines for FREE!! */
   void ToGraph(BPlusTreePage *page, BufferPoolManager *bpm, std::ofstream &out) const;
 
@@ -111,3 +127,4 @@ class BPlusTree {
 };
 
 }  // namespace bustub
+
