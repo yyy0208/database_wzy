@@ -219,6 +219,7 @@ auto BPLUSTREE_TYPE::CreateNewRoot(Page *left_page, const KeyType &separator, pa
  */
 INDEX_TEMPLATE_ARGUMENTS
 auto BPLUSTREE_TYPE::Insert(const KeyType &key, const ValueType &value, Transaction *transaction) -> bool {
+  for (;;) {
   // 1. 空树：建第一个叶子作为根
   if (root_page_id_.load() == INVALID_PAGE_ID) {
     root_latch_.lock();
@@ -242,16 +243,15 @@ auto BPLUSTREE_TYPE::Insert(const KeyType &key, const ValueType &value, Transact
     }
     root_latch_.unlock();
   }
+  page_id_t expected_root = root_page_id_.load();
+  if (expected_root == INVALID_PAGE_ID) {
+    continue;
+  }
+  Page *root_page = buffer_pool_manager_->FetchPage(expected_root);
+  if (root_page == nullptr) {
+    return false;
+  }
 
-  for (;;) {
-    page_id_t expected_root = root_page_id_.load();
-    if (expected_root == INVALID_PAGE_ID) {
-      continue;
-    }
-    Page *root_page = buffer_pool_manager_->FetchPage(expected_root);
-    if (root_page == nullptr) {
-      return false;
-    }
     root_page->WLatch();
     // 等锁期间根被换掉（其他线程分裂了根），重新查找
     if (root_page_id_.load() != expected_root) {
@@ -781,12 +781,15 @@ void BPLUSTREE_TYPE::UpdateRootPageId(int insert_record) {
     return;
   }
   if (insert_record != 0) {
-    // create a new record<index_name + root_page_id> in header_page
-    header_page->InsertRecord(index_name_, root_page_id_);
+    // 首次建索引：插一条新记录；若同名记录已存在（删空后重新建根），退化为更新
+    if (!header_page->InsertRecord(index_name_, root_page_id_)) {
+      header_page->UpdateRecord(index_name_, root_page_id_);
+    }
   } else {
     // update root_page_id in header_page
     header_page->UpdateRecord(index_name_, root_page_id_);
   }
+
   buffer_pool_manager_->UnpinPage(HEADER_PAGE_ID, true);
 }
 
